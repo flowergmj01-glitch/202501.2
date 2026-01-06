@@ -1,0 +1,1128 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Rice Style Japanese Lesson</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+JP:wght@400;700&family=Nunito+Sans:wght@300;400;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <style>
+        /* 1. 全局設定 */
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            background-color: #f0ede5;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            font-family: 'Nunito Sans', sans-serif;
+            color: #5d554a;
+            overflow: hidden;
+            user-select: none; /* 防止拖曳時選取到背景文字 */
+        }
+
+        /* 2. 投影片容器 */
+        .slide-container {
+            width: 1280px;
+            height: 720px;
+            background-color: #fdfbf7;
+            border-radius: 24px;
+            box-shadow: 0 20px 50px rgba(93, 85, 74, 0.15);
+            padding: 40px 50px;
+            position: relative;
+            display: none;
+            flex-direction: column;
+            gap: 20px;
+            overflow: hidden;
+            z-index: 1; /* 基礎層級 */
+        }
+
+        .slide-container.active {
+            display: flex;
+        }
+
+        /* 畫布層與文字層 */
+        .drawing-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 10; /* 在內容之上 */
+            pointer-events: none; /* 預設不攔截事件，由 JS 控制 */
+            cursor: crosshair;
+        }
+
+        .text-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 11; /* 文字在畫布之上 */
+            pointer-events: none;
+            overflow: hidden;
+        }
+
+        .text-note {
+            position: absolute;
+            font-family: 'Noto Serif JP', serif;
+            font-weight: bold;
+            font-size: 24px;
+            padding: 5px 10px;
+            background: rgba(255, 255, 255, 0.8);
+            border: 1px dashed transparent;
+            border-radius: 4px;
+            cursor: move;
+            pointer-events: auto; /* 文字本體可互動 */
+            white-space: nowrap;
+            user-select: none;
+        }
+
+        .text-note:focus, .text-note.editing {
+            border-color: #8fa87a;
+            outline: none;
+            background: #fff;
+            cursor: text;
+        }
+
+        /* 3. 標題區域 */
+        header {
+            flex-shrink: 0;
+            border-bottom: 3px solid #e6e2d3;
+            padding-bottom: 10px;
+            margin-bottom: 5px;
+            width: 100%;
+            position: relative;
+            z-index: 2;
+        }
+
+        .slide-title {
+            color: #8fa87a;
+            font-family: 'Noto Serif JP', serif;
+            font-size: 36px;
+            font-weight: 700;
+            margin: 0;
+            line-height: 1.2;
+        }
+
+        /* 4. 內容區域 */
+        .content-body {
+            display: flex;
+            flex-direction: row;
+            flex-grow: 1;
+            gap: 30px;
+            height: 100%;
+            overflow: hidden;
+            position: relative;
+            z-index: 2;
+        }
+
+        /* 左側：單字表 */
+        .vocab-section {
+            flex: 1;
+            background: #fff;
+            border-radius: 16px;
+            padding: 15px 20px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.03);
+            border: 1px solid #f0ede5;
+            display: flex;
+            flex-direction: column;
+            justify-content: flex-start;
+            overflow-y: auto;
+        }
+
+        .vocab-table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        .vocab-table th {
+            text-align: left;
+            padding: 10px;
+            color: #d4a373;
+            font-family: 'Noto Serif JP', serif;
+            font-size: 18px;
+            border-bottom: 2px solid #f0ede5;
+            white-space: nowrap;
+        }
+
+        .vocab-table td {
+            padding: 10px;
+            border-bottom: 1px solid #f8f6f2;
+            font-size: 18px;
+            vertical-align: middle;
+            line-height: 1.4;
+            word-wrap: break-word;
+        }
+
+        .japanese-word {
+            font-weight: 700;
+            color: #4a4238;
+            font-family: 'Noto Serif JP', serif;
+            font-size: 22px;
+            display: block;
+        }
+
+        /* 右側：文法與例句 */
+        .grammar-section {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+            height: 100%;
+            overflow: hidden;
+        }
+
+        .grammar-card {
+            background-color: #fff;
+            border-radius: 16px;
+            padding: 20px;
+            border-left: 6px solid #8fa87a;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.03);
+            flex-shrink: 0;
+        }
+
+        .grammar-tag {
+            background: #8fa87a;
+            color: white;
+            padding: 4px 10px;
+            border-radius: 6px;
+            font-size: 14px;
+            font-weight: bold;
+            display: inline-block;
+            margin-bottom: 8px;
+        }
+
+        .grammar-title {
+            font-family: 'Noto Serif JP', serif;
+            font-size: 26px;
+            color: #4a4238;
+            margin-bottom: 8px;
+            font-weight: 700;
+        }
+
+        .grammar-rule {
+            font-family: 'Nunito Sans', sans-serif;
+            font-size: 18px;
+            color: #d4a373;
+            background: #fdfbf7;
+            padding: 10px;
+            border-radius: 8px;
+            line-height: 1.4;
+        }
+
+        .example-box {
+            background-color: #f4f1ea;
+            padding: 20px;
+            border-radius: 16px;
+            position: relative;
+            flex-grow: 1;
+            display: flex;
+            align-items: center;
+            overflow: hidden;
+        }
+
+        .example-text {
+            font-family: 'Noto Serif JP', serif;
+            font-size: 22px;
+            line-height: 2.2;
+            color: #4a4238;
+            font-weight: 600;
+            z-index: 2;
+            width: 100%;
+            word-wrap: break-word; 
+        }
+
+        .bg-icon {
+            position: absolute;
+            bottom: -15px;
+            right: 10px;
+            font-size: 100px;
+            color: rgba(212, 163, 115, 0.1);
+            z-index: 1;
+            pointer-events: none;
+        }
+
+        rt {
+            font-size: 0.6em;
+            color: #8fa87a;
+            font-family: sans-serif;
+        }
+
+        /* 5. 特殊頁面 */
+        .cover-layout {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            height: 100%;
+            gap: 60px;
+        }
+
+        .cover-text h1 {
+            font-size: 64px;
+            color: #4a4238;
+            margin-bottom: 20px;
+            line-height: 1.2;
+            font-family: 'Noto Serif JP', serif;
+        }
+
+        .cover-icon {
+            font-size: 160px;
+            color: #d4a373;
+            background: white;
+            width: 300px;
+            height: 300px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 15px 40px rgba(0,0,0,0.05);
+        }
+
+        .practice-list {
+            list-style: none;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            height: 100%;
+            justify-content: center;
+            padding: 0 20px;
+            overflow-y: auto;
+        }
+
+        .practice-list li {
+            background: white;
+            padding: 10px 20px;
+            border-radius: 12px;
+            border-left: 5px solid #8fa87a;
+            font-size: 20px;
+            font-family: 'Noto Serif JP', serif;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.03);
+            display: flex;
+            align-items: flex-start;
+            line-height: 1.6;
+        }
+
+        .list-num {
+            color: #d4a373;
+            font-weight: bold;
+            margin-right: 15px;
+            font-family: sans-serif;
+            min-width: 25px;
+            font-size: 20px;
+            margin-top: 2px;
+        }
+
+        /* 6. 控制按鈕 */
+        .controls {
+            position: fixed;
+            bottom: 30px;
+            right: 40px;
+            display: flex;
+            gap: 15px;
+            z-index: 100;
+        }
+
+        .nav-btn {
+            background-color: #8fa87a;
+            color: white;
+            border: none;
+            width: 50px;
+            height: 50px;
+            border-radius: 50%;
+            cursor: pointer;
+            font-size: 20px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.15);
+            transition: transform 0.2s, background-color 0.2s;
+        }
+
+        .nav-btn:hover {
+            background-color: #7d9669;
+            transform: translateY(-2px);
+        }
+
+        .nav-btn:disabled {
+            background-color: #dcdcdc;
+            cursor: default;
+            transform: none;
+        }
+
+        .page-number {
+            position: absolute;
+            bottom: 25px;
+            left: 50px;
+            font-size: 16px;
+            color: #aaa;
+            font-weight: bold;
+        }
+
+        /* ================= 工具列樣式 ================= */
+        .toolbar {
+            position: fixed;
+            left: 20px;
+            top: 50%;
+            transform: translateY(-50%);
+            background: #fff;
+            padding: 15px;
+            border-radius: 16px;
+            box-shadow: 0 5px 20px rgba(0,0,0,0.1);
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+            z-index: 1000;
+        }
+
+        .tool-btn {
+            width: 45px;
+            height: 45px;
+            border: 2px solid transparent;
+            border-radius: 12px;
+            background: #f8f6f2;
+            color: #5d554a;
+            font-size: 18px;
+            cursor: pointer;
+            transition: all 0.2s;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            position: relative;
+        }
+
+        .tool-btn:hover {
+            background: #e6e2d3;
+        }
+
+        .tool-btn.active {
+            background: #8fa87a;
+            color: white;
+            box-shadow: 0 4px 10px rgba(143, 168, 122, 0.4);
+        }
+
+        /* Tooltip */
+        .tool-btn::after {
+            content: attr(data-title);
+            position: absolute;
+            left: 110%;
+            background: #4a4238;
+            color: #fff;
+            padding: 5px 8px;
+            border-radius: 4px;
+            font-size: 12px;
+            white-space: nowrap;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.2s;
+        }
+
+        .tool-btn:hover::after {
+            opacity: 1;
+        }
+
+        /* 顏色選擇器 */
+        .color-palette {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 5px;
+            padding-top: 10px;
+            border-top: 1px solid #eee;
+        }
+
+        .color-btn {
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            border: 2px solid transparent;
+            cursor: pointer;
+            transition: transform 0.2s;
+        }
+
+        .color-btn:hover {
+            transform: scale(1.2);
+        }
+
+        .color-btn.active {
+            border-color: #4a4238;
+            transform: scale(1.1);
+        }
+
+        .divider {
+            height: 1px;
+            background: #eee;
+            width: 100%;
+        }
+
+        /* ================= 列印 (PDF) 專用樣式 ================= */
+        @media print {
+            @page {
+                size: landscape;
+                margin: 0;
+            }
+            body {
+                background-color: white;
+                -webkit-print-color-adjust: exact;
+                print-color-adjust: exact;
+                display: block;
+                overflow: visible;
+                height: auto;
+            }
+            /* 強制顯示所有投影片 */
+            .slide-container {
+                display: flex !important;
+                opacity: 1 !important;
+                page-break-after: always;
+                break-after: page;
+                box-shadow: none;
+                margin: 0;
+                border: none;
+                width: 100%;
+                height: 100vh; /* 填滿頁面 */
+                transform: scale(0.9); /* 縮放以適應頁面邊距 */
+                transform-origin: center top;
+            }
+            /* 隱藏介面元素 */
+            .toolbar, .controls {
+                display: none !important;
+            }
+            .page-number {
+                display: block !important;
+            }
+        }
+
+    </style>
+</head>
+<body>
+
+<!-- 工具列 -->
+<div class="toolbar">
+    <button class="tool-btn active" data-tool="pointer" onclick="setTool('pointer')" data-title="游標 (操作)"><i class="fa-solid fa-arrow-pointer"></i></button>
+    <button class="tool-btn" data-tool="pen" onclick="setTool('pen')" data-title="畫筆 (繪圖)"><i class="fa-solid fa-pencil"></i></button>
+    <button class="tool-btn" data-tool="eraser" onclick="setTool('eraser')" data-title="橡皮擦"><i class="fa-solid fa-eraser"></i></button>
+    <button class="tool-btn" data-tool="text" onclick="setTool('text')" data-title="文字 (打字)"><i class="fa-solid fa-font"></i></button>
+    <button class="tool-btn" data-tool="move" onclick="setTool('move')" data-title="移動 (圈選文字)"><i class="fa-solid fa-up-down-left-right"></i></button>
+    
+    <div class="divider"></div>
+    
+    <button class="tool-btn" onclick="clearSlide()" data-title="清除本頁"><i class="fa-solid fa-trash-can"></i></button>
+    <button class="tool-btn" onclick="savePDF()" data-title="另存為 PDF"><i class="fa-solid fa-file-pdf"></i></button>
+
+    <div class="color-palette" id="colorPalette">
+        <!-- JS 會自動生成 10 色按鈕 -->
+    </div>
+</div>
+
+<!-- Slide 1: 封面 -->
+<div class="slide-container active" id="slide1">
+    <div class="cover-layout">
+        <div class="cover-text">
+            <h1>日本のお米文化<br>語彙と文法</h1>
+            <div style="height: 5px; width: 80px; background: #8fa87a; margin: 25px 0;"></div>
+            <p style="font-size: 28px; color: #5d554a; line-height: 1.6;">
+                PART 1: 米と食文化<br>
+                PART 2: N4 総合練習
+            </p>
+        </div>
+        <div class="cover-icon">
+            <i class="fa-solid fa-bowl-rice"></i>
+        </div>
+    </div>
+    <div class="page-number">1 / 13</div>
+</div>
+
+<!-- Slide 2: 米的顏色與知識 (進階版) -->
+<div class="slide-container" id="slide2">
+    <header>
+        <h2 class="slide-title">米の色と知識 (進階版)</h2>
+    </header>
+    <div class="content-body">
+        <div class="vocab-section">
+            <table class="vocab-table">
+                <tr><th>單字</th><th>讀音</th><th>中文意思</th></tr>
+                <tr><td class="japanese-word">銀シャリ</td><td>ぎんしゃり</td><td>銀白飯 (美味的白飯)</td></tr>
+                <tr><td class="japanese-word">黄金色</td><td>こがねいろ</td><td>金黃色 (形容稻穗)</td></tr>
+                <tr><td class="japanese-word">乳白米</td><td>にゅうはくまい</td><td>乳白米 (發育不良的白米)</td></tr>
+                <tr><td class="japanese-word">赤米</td><td>あかまい</td><td>紅米 (古代米)</td></tr>
+                <tr><td class="japanese-word">黒米</td><td>くろまい</td><td>黑米 (古代米)</td></tr>
+            </table>
+        </div>
+        <div class="grammar-section">
+            <div class="grammar-card">
+                <span class="grammar-tag">文法</span>
+                <h3 class="grammar-title">～（よ）うとする</h3>
+                <div class="grammar-rule">接續：意向形＋とする<br>意味：想要.../正打算...</div>
+            </div>
+            <div class="example-box">
+                <i class="fa-solid fa-seedling bg-icon"></i>
+                <p class="example-text"><ruby>健康<rt>けんこう</rt></ruby>のために、<ruby>黒米<rt>くろまい</rt></ruby>を<ruby>食<rt>た</rt></ruby>べようとしました。</p>
+            </div>
+        </div>
+    </div>
+    <div class="page-number">2 / 13</div>
+</div>
+
+<!-- Slide 3 -->
+<div class="slide-container" id="slide3">
+    <header>
+        <h2 class="slide-title">米飯料理 (ご飯料理)</h2>
+    </header>
+    <div class="content-body">
+        <div class="vocab-section">
+            <table class="vocab-table">
+                <tr><th>單字</th><th>讀音</th><th>中文意思</th></tr>
+                <tr><td class="japanese-word">丼</td><td>どんぶり</td><td>丼飯/大碗</td></tr>
+                <tr><td class="japanese-word">天丼</td><td>てんどん</td><td>炸蝦丼</td></tr>
+                <tr><td class="japanese-word">牛丼</td><td>ぎゅうどん</td><td>牛丼</td></tr>
+                <tr><td class="japanese-word">親子丼</td><td>おやこどん</td><td>親子丼</td></tr>
+                <tr><td class="japanese-word">カツ丼</td><td>かつどん</td><td>豬排丼</td></tr>
+            </table>
+        </div>
+        <div class="grammar-section">
+            <div class="grammar-card">
+                <span class="grammar-tag">文法</span>
+                <h3 class="grammar-title">～ておく</h3>
+                <div class="grammar-rule">接續：動詞て形＋おく<br>意味：預先做.../保持...</div>
+            </div>
+            <div class="example-box">
+                <i class="fa-solid fa-utensils bg-icon"></i>
+                <p class="example-text"><ruby>晩<rt>ばん</rt></ruby>ご<ruby>飯<rt>はん</rt></ruby>のために、<ruby>牛丼<rt>ぎゅうどん</rt></ruby>を<ruby>作<rt>つく</rt></ruby>っておきます。</p>
+            </div>
+        </div>
+    </div>
+    <div class="page-number">3 / 13</div>
+</div>
+
+<!-- Slide 4 -->
+<div class="slide-container" id="slide4">
+    <header>
+        <h2 class="slide-title">吃的動作 (食べる動作)</h2>
+    </header>
+    <div class="content-body">
+        <div class="vocab-section">
+            <table class="vocab-table">
+                <tr><th>單字</th><th>讀音</th><th>中文意思</th></tr>
+                <tr><td class="japanese-word">噛む</td><td>かむ</td><td>咀嚼/咬</td></tr>
+                <tr><td class="japanese-word">味わう</td><td>あじわう</td><td>品嚐</td></tr>
+                <tr><td class="japanese-word">満腹</td><td>まんぷく</td><td>吃飽/飽足</td></tr>
+                <tr><td class="japanese-word">空腹</td><td>くうふく</td><td>空腹/肚子餓</td></tr>
+                <tr><td class="japanese-word">おかず</td><td>おかず</td><td>配菜</td></tr>
+            </table>
+        </div>
+        <div class="grammar-section">
+            <div class="grammar-card">
+                <span class="grammar-tag">文法</span>
+                <h3 class="grammar-title">～てある</h3>
+                <div class="grammar-rule">接續：動詞て形＋ある<br>意味：(某物)處於...狀態(人為)</div>
+            </div>
+            <div class="example-box">
+                <i class="fa-solid fa-carrot bg-icon"></i>
+                <p class="example-text">テーブルにおいしいおかずが<ruby>並<rt>なら</rt></ruby>べてあります。</p>
+            </div>
+        </div>
+    </div>
+    <div class="page-number">4 / 13</div>
+</div>
+
+<!-- Slide 5 -->
+<div class="slide-container" id="slide5">
+    <header>
+        <h2 class="slide-title">度量與計算 (計量と計算)</h2>
+    </header>
+    <div class="content-body">
+        <div class="vocab-section">
+            <table class="vocab-table">
+                <tr><th>單字</th><th>讀音</th><th>中文意思</th></tr>
+                <tr><td class="japanese-word">一合</td><td>いちごう</td><td>一合 (約150g米)</td></tr>
+                <tr><td class="japanese-word">カップ</td><td>かっぷ</td><td>量杯</td></tr>
+                <tr><td class="japanese-word">大さじ</td><td>おおさじ</td><td>大匙</td></tr>
+                <tr><td class="japanese-word">小さじ</td><td>こさじ</td><td>小匙</td></tr>
+                <tr><td class="japanese-word">グラム</td><td>ぐらむ</td><td>公克</td></tr>
+            </table>
+        </div>
+        <div class="grammar-section">
+            <div class="grammar-card">
+                <span class="grammar-tag">文法</span>
+                <h3 class="grammar-title">～とおりに</h3>
+                <div class="grammar-rule">接續：名詞の/動詞辭書形＋とおりに<br>意味：照著.../如...一樣</div>
+            </div>
+            <div class="example-box">
+                <i class="fa-solid fa-scale-balanced bg-icon"></i>
+                <p class="example-text">レシピの<ruby>書<rt>か</rt></ruby>いてあるとおりに<ruby>作<rt>つく</rt></ruby>ってください。</p>
+            </div>
+        </div>
+    </div>
+    <div class="page-number">5 / 13</div>
+</div>
+
+<!-- Slide 6: 口感的擬聲擬態語 -->
+<div class="slide-container" id="slide6">
+    <header>
+        <h2 class="slide-title">食感のオノマトペ (擬聲擬態語)</h2>
+    </header>
+    <div class="content-body">
+        <div class="vocab-section">
+            <table class="vocab-table">
+                <tr><th>單字</th><th>讀音</th><th>中文意思</th></tr>
+                <tr><td class="japanese-word">もちもち</td><td>もちもち</td><td>Q彈/軟糯</td></tr>
+                <tr><td class="japanese-word">ふっくら</td><td>ふっくら</td><td>蓬鬆飽滿</td></tr>
+                <tr><td class="japanese-word">ほかほか</td><td>ほかほか</td><td>熱騰騰</td></tr>
+                <tr><td class="japanese-word">パサパサ</td><td>ぱさぱさ</td><td>乾澀/口感差</td></tr>
+                <tr><td class="japanese-word">ツヤツヤ</td><td>つやつや</td><td>有光澤</td></tr>
+            </table>
+        </div>
+        <div class="grammar-section">
+            <div class="grammar-card">
+                <span class="grammar-tag">文法</span>
+                <h3 class="grammar-title">～すぎる</h3>
+                <div class="grammar-rule">接續：去ます/去い/去な＋すぎる<br>意味：太過.../過於...</div>
+            </div>
+            <div class="example-box">
+                <i class="fa-solid fa-mug-hot bg-icon"></i>
+                <p class="example-text">このご<ruby>飯<rt>はん</rt></ruby>は<ruby>時間<rt>じかん</rt></ruby>が<ruby>経<rt>た</rt></ruby>って、パサパサしすぎました。</p>
+            </div>
+        </div>
+    </div>
+    <div class="page-number">6 / 13</div>
+</div>
+
+<!-- Slide 7 -->
+<div class="slide-container" id="slide7">
+    <header>
+        <h2 class="slide-title">餐桌與禮儀 (食卓とマナー)</h2>
+    </header>
+    <div class="content-body">
+        <div class="vocab-section">
+            <table class="vocab-table">
+                <tr><th>單字</th><th>讀音</th><th>中文意思</th></tr>
+                <tr><td class="japanese-word">箸</td><td>はし</td><td>筷子</td></tr>
+                <tr><td class="japanese-word">茶碗</td><td>ちゃわん</td><td>飯碗/茶碗</td></tr>
+                <tr><td class="japanese-word">お椀</td><td>おわん</td><td>湯碗</td></tr>
+                <tr><td class="japanese-word">食卓</td><td>しょくたく</td><td>餐桌</td></tr>
+                <tr><td class="japanese-word">いただきます</td><td>—</td><td>我要開動了</td></tr>
+            </table>
+        </div>
+        <div class="grammar-section">
+            <div class="grammar-card">
+                <span class="grammar-tag">文法</span>
+                <h3 class="grammar-title">～ないで</h3>
+                <div class="grammar-rule">接續：動詞ない形＋で<br>意味：不...就.../沒...</div>
+            </div>
+            <div class="example-box">
+                <i class="fa-solid fa-chopsticks bg-icon"></i>
+                <p class="example-text"><ruby>手<rt>て</rt></ruby>を<ruby>洗<rt>あら</rt></ruby>わないで、ご<ruby>飯<rt>はん</rt></ruby>を<ruby>食<rt>た</rt></ruby>べてはいけません。</p>
+            </div>
+        </div>
+    </div>
+    <div class="page-number">7 / 13</div>
+</div>
+
+<!-- Slide 8: Part 2 Cover -->
+<div class="slide-container" id="slide8">
+    <div class="cover-layout">
+        <div class="cover-text">
+            <h1>PART 2</h1>
+            <div style="height: 5px; width: 80px; background: #8fa87a; margin: 25px 0;"></div>
+            <h1 style="color: #8fa87a; font-size: 56px;">N4 綜合練習</h1>
+            <p style="font-size: 28px; color: #5d554a; margin-top: 20px;">N4 総合練習</p>
+        </div>
+        <div class="cover-icon">
+            <i class="fa-solid fa-book-open"></i>
+        </div>
+    </div>
+    <div class="page-number">8 / 13</div>
+</div>
+
+<!-- Slide 9 -->
+<div class="slide-container" id="slide9">
+    <header>
+        <h2 class="slide-title">日常動作 (日常の動作)</h2>
+    </header>
+    <div class="content-body">
+        <div class="vocab-section">
+            <table class="vocab-table">
+                <tr><th>單字</th><th>讀音</th><th>中文意思</th></tr>
+                <tr><td class="japanese-word">運ぶ</td><td>はこぶ</td><td>搬運</td></tr>
+                <tr><td class="japanese-word">直す</td><td>なおす</td><td>修理/改正</td></tr>
+                <tr><td class="japanese-word">手伝う</td><td>てつだう</td><td>幫忙</td></tr>
+                <tr><td class="japanese-word">暮らす</td><td>くらす</td><td>生活/度日</td></tr>
+                <tr><td class="japanese-word">育てる</td><td>そだてる</td><td>養育/培育</td></tr>
+            </table>
+        </div>
+        <div class="grammar-section">
+            <div class="grammar-card">
+                <span class="grammar-tag">文法</span>
+                <h3 class="grammar-title">～（ら）れる (受身)</h3>
+                <div class="grammar-rule">接續：動詞受身形<br>意味：被... (被動)</div>
+            </div>
+            <div class="example-box">
+                <i class="fa-solid fa-person-walking-luggage bg-icon"></i>
+                <p class="example-text"><ruby>母<rt>はは</rt></ruby>に<ruby>荷物<rt>にもつ</rt></ruby>を<ruby>運<rt>はこ</rt></ruby>ぶのを<ruby>手伝<rt>てつだ</rt></ruby>われました。</p>
+            </div>
+        </div>
+    </div>
+    <div class="page-number">9 / 13</div>
+</div>
+
+<!-- Slide 10 -->
+<div class="slide-container" id="slide10">
+    <header>
+        <h2 class="slide-title">連接詞 (接続詞)</h2>
+    </header>
+    <div class="content-body">
+        <div class="vocab-section">
+            <table class="vocab-table">
+                <tr><th>單字</th><th>讀音</th><th>中文意思</th></tr>
+                <tr><td class="japanese-word">または</td><td>または</td><td>或者</td></tr>
+                <tr><td class="japanese-word">それで</td><td>それで</td><td>因此/後來</td></tr>
+                <tr><td class="japanese-word">すると</td><td>すると</td><td>於是</td></tr>
+                <tr><td class="japanese-word">そこで</td><td>そこで</td><td>因此(針對前述採取行動)</td></tr>
+                <tr><td class="japanese-word">だから</td><td>だから</td><td>所以</td></tr>
+            </table>
+        </div>
+        <div class="grammar-section">
+            <div class="grammar-card">
+                <span class="grammar-tag">文法</span>
+                <h3 class="grammar-title">～し～し</h3>
+                <div class="grammar-rule">接續：普通形＋し<br>意味：既...又... (列舉原因)</div>
+            </div>
+            <div class="example-box">
+                <i class="fa-solid fa-link bg-icon"></i>
+                <p class="example-text">この<ruby>店<rt>みせ</rt></ruby>は<ruby>安<rt>やす</rt></ruby>いし、おいしいし、いつも<ruby>人<rt>ひと</rt></ruby>が<ruby>多<rt>おお</rt></ruby>いです。</p>
+            </div>
+        </div>
+    </div>
+    <div class="page-number">10 / 13</div>
+</div>
+
+<!-- Slide 11 -->
+<div class="slide-container" id="slide11">
+    <header>
+        <h2 class="slide-title">期待與推測 (期待と推測)</h2>
+    </header>
+    <div class="content-body">
+        <div class="vocab-section">
+            <table class="vocab-table">
+                <tr><th>單字</th><th>讀音</th><th>中文意思</th></tr>
+                <tr><td class="japanese-word">きっと</td><td>きっと</td><td>一定/必定</td></tr>
+                <tr><td class="japanese-word">ずっと</td><td>ずっと</td><td>一直/～得多</td></tr>
+                <tr><td class="japanese-word">やっと</td><td>やっと</td><td>好不容易/終於</td></tr>
+                <tr><td class="japanese-word">ぜひ</td><td>ぜひ</td><td>務必/一定</td></tr>
+                <tr><td class="japanese-word">もし</td><td>もし</td><td>如果</td></tr>
+            </table>
+        </div>
+        <div class="grammar-section">
+            <div class="grammar-card">
+                <span class="grammar-tag">文法</span>
+                <h3 class="grammar-title">～はずだ</h3>
+                <div class="grammar-rule">接續：普通形/名詞の/な形な＋はずだ<br>意味：應該.../理應...</div>
+            </div>
+            <div class="example-box">
+                <i class="fa-solid fa-lightbulb bg-icon"></i>
+                <p class="example-text"><ruby>彼<rt>かれ</rt></ruby>は<ruby>日本人<rt>にほんじん</rt></ruby>だから、<ruby>漢字<rt>かんじ</rt></ruby>がわかるはずです。</p>
+            </div>
+        </div>
+    </div>
+    <div class="page-number">11 / 13</div>
+</div>
+
+<!-- Slide 12: N5 Practice (Japanese) -->
+<div class="slide-container" id="slide12">
+    <header>
+        <h2 class="slide-title">N4 レベル練習問題 (日文)</h2>
+    </header>
+    <ul class="practice-list">
+        <li><span class="list-num">1.</span> <div><ruby>駅<rt>えき</rt></ruby>への<ruby>行<rt>い</rt></ruby>き<ruby>方<rt>かた</rt></ruby>を<ruby>教<rt>おし</rt></ruby>えてください。</div></li>
+        <li><span class="list-num">2.</span> <div><ruby>新<rt>あたら</rt></ruby>しい<ruby>車<rt>くるま</rt></ruby>を<ruby>買<rt>か</rt></ruby>うつもりです。</div></li>
+        <li><span class="list-num">3.</span> <div><ruby>納豆<rt>なっとう</rt></ruby>を<ruby>食<rt>た</rt></ruby>べたことがありますか。</div></li>
+        <li><span class="list-num">4.</span> <div><ruby>明日<rt>あした</rt></ruby>は<ruby>雨<rt>あめ</rt></ruby>が<ruby>降<rt>ふ</rt></ruby>りそうです。</div></li>
+        <li><span class="list-num">5.</span> <div>もし<ruby>日本<rt>にほん</rt></ruby>へ<ruby>行<rt>い</rt></ruby>ったら、これを<ruby>買<rt>か</rt></ruby>ってください。</div></li>
+        <li><span class="list-num">6.</span> <div><ruby>先生<rt>せんせい</rt></ruby>に<ruby>褒<rt>ほ</rt></ruby>められました。</div></li>
+        <li><span class="list-num">7.</span> <div><ruby>妹<rt>いもうと</rt></ruby>に<ruby>部屋<rt>へや</rt></ruby>を<ruby>掃除<rt>そうじ</rt></ruby>させました。</div></li>
+        <li><span class="list-num">8.</span> <div><ruby>暑<rt>あつ</rt></ruby>いですから、<ruby>窓<rt>まど</rt></ruby>を<ruby>閉<rt>し</rt></ruby>めないでください。</div></li>
+    </ul>
+    <div class="page-number">12 / 13</div>
+</div>
+
+<!-- Slide 13: N5 Practice (Chinese) -->
+<div class="slide-container" id="slide13">
+    <header>
+        <h2 class="slide-title">N4 レベル練習問題 (中文解答)</h2>
+    </header>
+    <ul class="practice-list">
+        <li><span class="list-num">1.</span> 請告訴我這去車站的方法。</li>
+        <li><span class="list-num">2.</span> 我打算買一輛新車。</li>
+        <li><span class="list-num">3.</span> 你吃過納豆嗎？</li>
+        <li><span class="list-num">4.</span> 明天看起來會下雨。</li>
+        <li><span class="list-num">5.</span> 如果去日本的話，請買這個。</li>
+        <li><span class="list-num">6.</span> 我被老師稱讚了。</li>
+        <li><span class="list-num">7.</span> 我讓妹妹打掃房間。</li>
+        <li><span class="list-num">8.</span> 因為很熱，請不要關窗戶。</li>
+    </ul>
+    <div class="page-number">13 / 13</div>
+</div>
+
+<!-- Controls -->
+<div class="controls">
+    <button class="nav-btn" id="prevBtn" onclick="prevSlide()"><i class="fa-solid fa-chevron-left"></i></button>
+    <button class="nav-btn" id="nextBtn" onclick="nextSlide()"><i class="fa-solid fa-chevron-right"></i></button>
+</div>
+
+<script>
+    // --- 簡報核心邏輯 ---
+    let currentSlide = 1;
+    const totalSlides = 13;
+
+    // --- 互動功能變數 ---
+    let currentTool = 'pointer';
+    let currentColor = '#000000';
+    let isDrawing = false;
+    let activeCanvas = null;
+    let activeCtx = null;
+    let lastX = 0;
+    let lastY = 0;
+    let isDraggingText = false;
+    let draggedText = null;
+    let dragOffsetX = 0;
+    let dragOffsetY = 0;
+
+    // 顏色定義 (10色)
+    const colors = [
+        '#000000', '#FF0000', '#0000FF', '#008000', '#FFA500', 
+        '#800080', '#FFC0CB', '#A52A2A', '#808080', '#00FFFF'
+    ];
+
+    // 初始化
+    window.onload = function() {
+        initColors();
+        initLayers();
+        showSlide(1);
+    };
+
+    function initColors() {
+        const palette = document.getElementById('colorPalette');
+        colors.forEach(color => {
+            const btn = document.createElement('div');
+            btn.className = 'color-btn';
+            btn.style.backgroundColor = color;
+            if(color === currentColor) btn.classList.add('active');
+            btn.onclick = () => {
+                currentColor = color;
+                document.querySelectorAll('.color-btn').forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+            };
+            palette.appendChild(btn);
+        });
+    }
+
+    function initLayers() {
+        document.querySelectorAll('.slide-container').forEach((slide, index) => {
+            // 加入畫布層
+            const canvas = document.createElement('canvas');
+            canvas.className = 'drawing-layer';
+            canvas.width = 1280;
+            canvas.height = 720;
+            slide.appendChild(canvas);
+
+            // 加入文字層
+            const textLayer = document.createElement('div');
+            textLayer.className = 'text-layer';
+            textLayer.id = `textLayer-${index + 1}`;
+            slide.appendChild(textLayer);
+
+            // 畫布事件綁定
+            const ctx = canvas.getContext('2d');
+            canvas.addEventListener('mousedown', startDrawing);
+            canvas.addEventListener('mousemove', draw);
+            canvas.addEventListener('mouseup', stopDrawing);
+            canvas.addEventListener('mouseout', stopDrawing);
+
+            // 文字層點擊事件 (新增文字)
+            textLayer.addEventListener('click', (e) => {
+                if(currentTool === 'text' && e.target === textLayer) {
+                    createTextNote(e.offsetX, e.offsetY, textLayer);
+                }
+            });
+        });
+    }
+
+    function setTool(tool) {
+        currentTool = tool;
+        document.querySelectorAll('.tool-btn').forEach(btn => {
+            btn.classList.remove('active');
+            if(btn.dataset.tool === tool) btn.classList.add('active');
+        });
+
+        // 控制畫布是否接受滑鼠事件
+        document.querySelectorAll('.drawing-layer').forEach(canvas => {
+            if (tool === 'pen' || tool === 'eraser') {
+                canvas.style.pointerEvents = 'auto';
+            } else {
+                canvas.style.pointerEvents = 'none';
+            }
+        });
+
+        // 控制文字層是否接受滑鼠事件
+        document.querySelectorAll('.text-layer').forEach(layer => {
+            if (tool === 'text' || tool === 'move') {
+                layer.style.pointerEvents = 'auto';
+            } else {
+                layer.style.pointerEvents = 'none';
+            }
+        });
+    }
+
+    // --- 繪圖邏輯 ---
+    function startDrawing(e) {
+        if (currentTool !== 'pen' && currentTool !== 'eraser') return;
+        isDrawing = true;
+        activeCanvas = e.target;
+        activeCtx = activeCanvas.getContext('2d');
+        [lastX, lastY] = [e.offsetX, e.offsetY];
+    }
+
+    function draw(e) {
+        if (!isDrawing) return;
+        
+        activeCtx.beginPath();
+        activeCtx.moveTo(lastX, lastY);
+        activeCtx.lineTo(e.offsetX, e.offsetY);
+        
+        if (currentTool === 'pen') {
+            activeCtx.globalCompositeOperation = 'source-over';
+            activeCtx.strokeStyle = currentColor;
+            activeCtx.lineWidth = 3;
+        } else if (currentTool === 'eraser') {
+            activeCtx.globalCompositeOperation = 'destination-out';
+            activeCtx.lineWidth = 20;
+        }
+        
+        activeCtx.lineCap = 'round';
+        activeCtx.stroke();
+        [lastX, lastY] = [e.offsetX, e.offsetY];
+    }
+
+    function stopDrawing() {
+        isDrawing = false;
+    }
+
+    // --- 文字邏輯 ---
+    function createTextNote(x, y, container, content = '', color = null) {
+        const note = document.createElement('div');
+        note.className = 'text-note';
+        note.contentEditable = true;
+        note.style.left = x + 'px';
+        note.style.top = y + 'px';
+        note.style.color = color || currentColor;
+        note.innerText = content;
+
+        // 拖曳事件
+        note.addEventListener('mousedown', (e) => {
+            if (currentTool === 'move') {
+                isDraggingText = true;
+                draggedText = note;
+                dragOffsetX = e.clientX - note.getBoundingClientRect().left;
+                dragOffsetY = e.clientY - note.getBoundingClientRect().top;
+                e.stopPropagation(); // 防止觸發編輯
+                note.contentEditable = false; // 拖曳時暫時不可編輯
+            } else if (currentTool === 'text') {
+                 note.contentEditable = true;
+            }
+        });
+
+        // 自動聚焦
+        if (!content) {
+            setTimeout(() => note.focus(), 0);
+        }
+
+        // 失去焦點時如果是空的就刪除
+        note.addEventListener('blur', () => {
+            if (!note.innerText.trim()) {
+                note.remove();
+            }
+            note.contentEditable = true; // 恢復可編輯
+        });
+
+        container.appendChild(note);
+    }
+
+    // 全局拖曳監聽
+    document.addEventListener('mousemove', (e) => {
+        if (isDraggingText && draggedText && currentTool === 'move') {
+            const container = draggedText.parentElement;
+            const containerRect = container.getBoundingClientRect();
+            let newX = e.clientX - containerRect.left - dragOffsetX;
+            let newY = e.clientY - containerRect.top - dragOffsetY;
+            
+            draggedText.style.left = newX + 'px';
+            draggedText.style.top = newY + 'px';
+        }
+    });
+
+    document.addEventListener('mouseup', () => {
+        isDraggingText = false;
+        if(draggedText) draggedText.contentEditable = true;
+        draggedText = null;
+    });
+
+    // --- 清除與儲存 ---
+    function clearSlide() {
+        const currentContainer = document.getElementById('slide' + currentSlide);
+        const canvas = currentContainer.querySelector('canvas');
+        const ctx = canvas.getContext('2d');
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        
+        const textLayer = currentContainer.querySelector('.text-layer');
+        textLayer.innerHTML = '';
+    }
+
+    function savePDF() {
+        // 提示用戶
+        alert("請在列印視窗中選擇「另存為 PDF」\n(Please select 'Save as PDF' in the print dialog)");
+        window.print();
+    }
+
+    // --- 幻燈片控制 ---
+    function showSlide(slideIndex) {
+        document.querySelectorAll('.slide-container').forEach(slide => {
+            slide.classList.remove('active');
+        });
+
+        const currentElement = document.getElementById('slide' + slideIndex);
+        if (currentElement) {
+            currentElement.classList.add('active');
+        }
+
+        document.getElementById('prevBtn').disabled = (slideIndex === 1);
+        document.getElementById('nextBtn').disabled = (slideIndex === totalSlides);
+        
+        currentSlide = slideIndex;
+    }
+
+    function nextSlide() {
+        if (currentSlide < totalSlides) showSlide(currentSlide + 1);
+    }
+
+    function prevSlide() {
+        if (currentSlide > 1) showSlide(currentSlide - 1);
+    }
+
+    document.addEventListener('keydown', function(event) {
+        // 如果正在編輯文字，不觸發翻頁
+        if (document.activeElement.isContentEditable) return;
+
+        if (event.key === 'ArrowRight') nextSlide();
+        else if (event.key === 'ArrowLeft') prevSlide();
+    });
+</script>
+
+</body>
+</html>
